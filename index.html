@@ -494,20 +494,6 @@
     #cic .row b {
       color: #ffd35c
     }
-
-    #pz {
-      position: fixed;
-      inset: 0;
-      background: #000b;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 10;
-      color: #fff;
-      font-size: 24px;
-      font-weight: 800;
-      pointer-events: none
-    }
   </style>
 </head>
 
@@ -551,7 +537,6 @@
   <div id="ciw" hidden>
     <div id="cic"></div><button class="b" onclick="$('ciw').hidden=1" style="width:auto">Fechar</button>
   </div>
-  <div id="pz" hidden>⏸️ Pausado</div>
   <div id="game" hidden>
     <div id="tm">3:00</div>
     <canvas id="c" width="360" height="600"></canvas>
@@ -586,7 +571,7 @@
     const SV = (() => { try { return JSON.parse(localStorage.sv) } catch (e) { return null } })() || {};
     SV.lv = SV.lv || []; SV.cp = SV.cp || []; SV.tr = SV.tr || 0; SV.ch = SV.ch ?? 2; SV.dk = (SV.dk || []).filter(i => i < CARDS.length);
     CARDS.forEach((_, i) => { SV.lv[i] = SV.lv[i] || 1; SV.cp[i] = SV.cp[i] || 0 });
-    for (let i = 0; SV.dk.length < 8; i++)if (!SV.dk.includes(i)) SV.dk.push(i);
+    for (let i = 0; SV.dk.length < 8; i++) if (!SV.dk.includes(i)) SV.dk.push(i);
     const hs = k => { const v = Math.sin(k * 78.233) * 43758.5453; return v - Math.floor(v) };
     let HD = [], Q = [], _dkMsgT = 0;
     function renderHand() {
@@ -597,9 +582,9 @@
     const save = () => { try { localStorage.sv = JSON.stringify(SV) } catch (e) { } };
     const TW = [[80, 470, 0], [280, 470, 0], [180, 548, 1], [80, 130, 0], [280, 130, 0], [180, 52, 1]];
     const MAXH = [1400, 1400, 2400, 1400, 1400, 2400];
-    let peer, conn, me = 0, G, V, sel = -1, running = false, T0 = 0, paused = false;
-    // Pause bidirecional (#4)
-    let localPaused = false, remotePaused = false;
+    let peer, conn, me = 0, G, V, sel = -1, running = false, T0 = 0;
+    // Wall-clock para o host simular em tempo real mesmo com setInterval throttled
+    let _lastStepWall = 0;
 
     /* ---------- Rede ---------- */
     const TURN_URL = '';
@@ -674,7 +659,6 @@
     }
     function left() { if (running) finish(-2) }
     function onData(m) {
-      if (m.t === 'p') { if (!running) return; remotePaused = !!m.p; refreshPause(); return; }
       if (m.t === 'l') { if (G) G.lv[1] = m.l; else window.pl = m.l; return }
       if (m.t === 'd' && me === 0) deploy(1, m.c, m.x, m.y);
       else if (m.t === 's' && me === 1) {
@@ -696,8 +680,27 @@
       fx([6, x, y]); for (let i = 0; i < c.k; i++)G.units.push({ id: G.id++, i: ci, s, x: x + (i - (c.k - 1) / 2) * 14, y, hp: c.hp * M, m: M, cd: 1, tg: -1 });
       return 1
     }
+
+    // Wall-clock wrapper: garante simulação em tempo real mesmo com setInterval throttled
     function step() {
-      if (G.over || paused) return; const dt = .05, U = G.units; G.time -= dt;
+      if (!G || G.over) return;
+      const now = performance.now();
+      if (!_lastStepWall) _lastStepWall = now;
+      let elapsed = (now - _lastStepWall) / 1000;
+      _lastStepWall = now;
+      // Cap de 5s por tick (evita travar após aba muito tempo em background)
+      if (elapsed > 5) elapsed = 5;
+      // Roda sub-passos de até 50ms para manter a simulação fiel
+      let guard = 0;
+      while (elapsed > 0.001 && !G.over && guard++ < 200) {
+        const dt = Math.min(0.05, elapsed);
+        stepOnce(dt);
+        elapsed -= dt;
+      }
+    }
+
+    function stepOnce(dt) {
+      const U = G.units; G.time -= dt;
       for (let s = 0; s < 2; s++)G.el[s] = Math.min(10, G.el[s] + dt / 2.8 * (G.time < 60 ? 2 : 1));
       for (let n = G.sp.length - 1; n >= 0; n--) {
         const q = G.sp[n]; q.t -= dt; if (q.t > 0) continue; G.sp.splice(n, 1);
@@ -716,7 +719,7 @@
         if (c.bd) u.hp -= c.hp * (u.m || 1) / c.life * dt;
         const ok = o => o.s === E && o.hp > 0 && (!CARDS[o.i].f || c.a) && (!c.b || CARDS[o.i].bd);
         let tg = null, td = 1e9;
-        for (const o of U) if (ok(o)) { const d = Math.hypot(o.x - u.x, o.y - u.y); if (d < td && d < AG) { td = d; tg = { x: o.x, y: o.y, o: o } } }
+        for (const o of U) if (ok(o)) { const d = Math.hypot(o.x - u.x, o.y - u.y); if (d < td && d < AG) { td = d; tg = { x: o.x, y: o.y, o } } }
         const cur = u.tg >= 0 ? U.find(o => o.id === u.tg) : null;
         if (cur && ok(cur)) { const d = Math.hypot(cur.x - u.x, cur.y - u.y); if (d < AG + 15 && d <= td + 8) { td = d; tg = { x: cur.x, y: cur.y, o: cur } } }
         if (!tg && !c.bd) {
@@ -730,7 +733,7 @@
             if (i === ri && skipLeftSide) continue;
             if (i === li && skipRightSide) continue;
             const d = Math.hypot(TW[i][0] - u.x, TW[i][1] - u.y) - 20;
-            if (d < td) { td = d; tg = { x: TW[i][0], y: TW[i][1], i: i } }
+            if (d < td) { td = d; tg = { x: TW[i][0], y: TW[i][1], i } }
           }
         }
         if (!tg) { u.tg = -1; continue }
@@ -792,58 +795,28 @@
       if (side === 0) {
         G = { units: [], tow: MAXH.slice(), cd: [0, 0, 0, 0, 0, 0], dd: [], el: [5, 5], time: 180, fx: [], net: [], sp: [], id: 0, over: 0, lv: [SV.lv, window.pl || SV.lv.map(() => 1)] };
         V.units = G.units; V.tow = G.tow; V.el = G.el;
+        _lastStepWall = performance.now();
         setInterval(step, 50);
       } else conn.send({ t: 'l', l: SV.lv });
       T0 = performance.now();
-      // Pause bidirecional: começa pausado se a aba já está escondida
-      localPaused = document.hidden;
-      remotePaused = false;
-      paused = localPaused;
-      $('pz').hidden = !paused;
-      if (localPaused && conn && conn.open) try { conn.send({ t: 'p', p: 1 }) } catch (e) { }
       V.lt = performance.now();
-      if (!paused) requestAnimationFrame(loop);
+      requestAnimationFrame(loop);
     }
     function finish(w) {
-      running = false; paused = false; localPaused = false; remotePaused = false; $('pz').hidden = true; $('end').hidden = false;
+      running = false; $('end').hidden = false;
       let rw = ''; if (w === -2 || w === me) { SV.tr += 30; SV.ch++; rw = '+30 🏆  +1 🎁' } else if (w === 2) rw = 'Sem troféus'; else { SV.tr = Math.max(0, SV.tr - 15); if (Math.random() < .4) { SV.ch++; rw = '-15 🏆  +1 🎁' } else rw = '-15 🏆' }
       save(); $('endr').textContent = rw;
       $('endt').textContent = w === -2 ? 'Oponente saiu 🚪' : w === 2 ? 'Empate 🤝' : w === me ? 'Você venceu! 🏆' : 'Você perdeu 💀';
     }
     const cv = $('c'), ctx = cv.getContext('2d');
     cv.onpointerdown = e => {
-      if (sel < 0 || !running || paused) return;
+      if (sel < 0 || !running) return;
       const r = cv.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H;
       if (me) { x = W - x; y = H - y }
       const c = CARDS[sel]; if (V.el[me] < c.c || (!c.spell && (me ? y > 280 : y < 320))) return;
       const ci = sel; let ok = 1; if (me === 0) ok = deploy(0, ci, x, y); else conn.send({ t: 'd', c: ci, x, y });
       if (ok) { sel = -1; cyc(ci) }
     };
-
-    /* ---------- Pause bidirecional (#4) ---------- */
-    function refreshPause() {
-      if (!running) return;
-      const p = localPaused || remotePaused;
-      if (p === paused) return;
-      paused = p;
-      $('pz').hidden = !p;
-      if (!p) { V.lt = performance.now(); requestAnimationFrame(loop); }
-    }
-    function doPause() {
-      if (!running || localPaused) return;
-      localPaused = true;
-      if (conn && conn.open) try { conn.send({ t: 'p', p: 1 }) } catch (e) { }
-      refreshPause();
-    }
-    function doResume() {
-      if (!running || !localPaused) return;
-      localPaused = false;
-      if (conn && conn.open) try { conn.send({ t: 'p', p: 0 }) } catch (e) { }
-      refreshPause();
-    }
-    document.addEventListener('visibilitychange', () => document.hidden ? doPause() : doResume());
-    window.addEventListener('blur', doPause);
-    window.addEventListener('focus', doResume);
 
     /* ---------- Render ---------- */
     const P = (x, y) => me ? [W - x, H - y] : [x, y];
@@ -910,11 +883,9 @@
     function bar(x, y, w, f, col) { ctx.fillStyle = '#000a'; ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, 6); ctx.fillStyle = col; ctx.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, f)), 4) }
     cv.onpointermove = e => { const r = cv.getBoundingClientRect(); V.cur = [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H] };
     function loop() {
-      if (!running || paused) return; requestAnimationFrame(loop);
+      if (!running) return; requestAnimationFrame(loop);
       const now = performance.now(), dt = Math.min(.05, (now - (V.lt || now)) / 1000), tt = V.tt = now / 1000; V.lt = now;
       ctx.save(); if (V.sh > .5) { ctx.translate((Math.random() - .5) * V.sh, (Math.random() - .5) * V.sh); V.sh *= .88 }
-      // (#1) Para o jogador que entrou (me=1), o BG inteiro é rotacionado 180°
-      // → árvores aparecem de ponta cabeça; água/ponte são simétricas e não mudam.
       ctx.save(); if (me) { ctx.translate(W, H); ctx.rotate(Math.PI) } ctx.drawImage(BG, 0, 0); ctx.restore();
       const g = ctx.createLinearGradient(0, 283, 0, 317); g.addColorStop(0, '#59b2f0'); g.addColorStop(1, '#2d7bc4'); ctx.fillStyle = g; ctx.fillRect(0, 283, W, 34);
       ctx.strokeStyle = '#ffffff77'; ctx.lineWidth = 2; const o = (tt * 18) % 40;
@@ -978,13 +949,11 @@
       ctx.globalAlpha = 1;
       if (sel >= 0 && V.cur) { const c = CARDS[sel], [x, y] = V.cur; ctx.fillStyle = '#ffffff40'; ctx.beginPath(); ctx.arc(x, y, c.rad || 16, 0, 7); ctx.fill(); ctx.font = '22px serif'; ctx.fillStyle = '#fff'; ctx.fillText(c.e, x, y) }
       const vg = ctx.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .75); vg.addColorStop(0, '#0000'); vg.addColorStop(1, '#0007'); ctx.fillStyle = vg; ctx.fillRect(-20, -20, W + 40, H + 40);
-      // (#2) Sudden death — vermelho mais intenso
       if (V.tm <= 60 && V.tm > 0) {
         const pulse = 0.18 + 0.07 * Math.sin(tt * 4);
         ctx.fillStyle = `rgba(220,20,20,${pulse})`;
         ctx.fillRect(0, 0, W, H);
       }
-      // (#3) Timer de 10s menor (54px)
       if (V.tm <= 10 && V.tm > 0) {
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         const sc = 1 + 0.06 * Math.sin(tt * 8);
