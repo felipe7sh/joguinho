@@ -6,76 +6,508 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
   <title>Arena Royale</title>
   <style>
-    [hidden] { display: none !important }
-    * { box-sizing: border-box; margin: 0; touch-action: manipulation; -webkit-user-select: none; user-select: none }
-    body { background: #14161f; color: #fff; font-family: system-ui, sans-serif; min-height: 100vh; display: flex; align-items: center; justify-content: center }
-    #lobby { text-align: center; padding: 24px; max-width: 340px }
-    h1 { font-size: 34px; margin-bottom: 6px }
-    p.s { opacity: .7; margin-bottom: 22px; font-size: 14px }
-    button, input { font: inherit; border: 0; border-radius: 10px; padding: 12px 16px }
-    .b { background: #4c7dff; color: #fff; font-weight: 700; width: 100%; cursor: pointer; margin: 6px 0 }
-    .b:hover { background: #6690ff }
-    input { width: 100%; text-align: center; text-transform: uppercase; background: #242838; color: #fff; letter-spacing: 4px; font-size: 20px; margin-top: 14px }
-    #st { white-space: pre-line; margin-top: 16px; min-height: 40px; font-size: 15px; color: #ffd35c }
-    #game { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; max-width: 420px; padding: 6px }
-    canvas { width: 100%; max-height: 68vh; aspect-ratio: 360/600; background: #3d8b3d; border-radius: 10px; touch-action: none }
-    #tm { font-weight: 700; font-size: 15px }
-    #eb { position: relative; width: 100%; height: 22px; background: #2a2f45; border-radius: 11px; overflow: hidden }
-    #ef { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #c13bff, #ff5de8); width: 50%; transition: width .1s }
-    #et { position: absolute; inset: 0; text-align: center; line-height: 22px; font-size: 14px }
-    #hand { display: grid; grid-template-columns: .7fr repeat(4, 1fr); gap: 5px; width: 100%; align-items: end }
-    .nx { font-size: 16px; opacity: .7; cursor: default; padding: 6px 0 4px }
-    .nx small { font-size: 8px; margin: 0 0 2px }
-    .cd { background: #2a2f45; border: 2px solid transparent; border-radius: 10px; padding: 6px 0 4px; color: #fff; cursor: pointer; position: relative; font-size: 22px }
-    .cd small { display: block; font-size: 9px; opacity: .8; margin-top: 2px }
-    .cd i { position: absolute; top: -6px; left: -4px; background: #c13bff; border-radius: 50%; width: 19px; height: 19px; font-size: 11px; line-height: 19px; font-style: normal; font-weight: 700 }
-    .cd.sel { border-color: #ffd35c; transform: translateY(-4px) }
-    .cd.no { opacity: .4 }
-    #end, #cb { position: fixed; inset: 0; background: #000b; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; font-size: 34px; font-weight: 800 }
-    #end button { font-size: 18px }
-    #lobby { max-width: 390px }
-    #col { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin: 10px 0 }
-    .k { background: #2a2f45; border: 2px solid transparent; border-radius: 10px; padding: 5px 2px; font-size: 22px; position: relative; cursor: pointer; transition: border-color .15s, box-shadow .15s, background .15s }
-    .k.dk { border-color: #ffd35c; box-shadow: 0 0 8px #ffd35c66 }
-    .k small { display: block; font-size: 9px; opacity: .8 }
-    .k b { font-size: 11px; color: #ffd35c }
-    .k u { display: block; height: 4px; background: #0006; margin: 3px 6px; border-radius: 2px; overflow: hidden }
-    .k em { display: block; height: 100%; background: #2fb36a }
-    .k button { position: absolute; top: -7px; right: -5px; background: #2fb36a; color: #fff; width: 22px; height: 22px; padding: 0; border-radius: 50%; font-size: 12px }
-    @keyframes pop { from { transform: scale(.2) rotate(-20deg); opacity: 0 } }
-    #cbt { text-align: center; line-height: 1.6 }
-    #cbt span { display: inline-block; animation: pop .5s backwards; margin: 0 6px }
-    .cd { transition: transform .1s, box-shadow .1s }
-    .cd.sel { box-shadow: 0 0 14px #ffd35c }
-    #ef { box-shadow: 0 0 10px #ff5de8 }
-    #lobby { display: flex; flex-direction: column; width: 100%; max-width: 420px; min-height: 100vh; padding: 0; text-align: center }
-    #top { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #1d2133 }
-    #pn { background: #2a2f45; color: #fff; font-weight: 700; padding: 6px 12px; cursor: pointer }
-    #tr { font-size: 18px }
-    .pg { flex: 1; padding: 14px; overflow: auto }
-    .pg h2 { margin-bottom: 6px }
-    #nav { display: grid; grid-template-columns: 1fr 1.3fr 1fr; position: sticky; bottom: 0; background: #1d2133 }
-    #nav button { background: 0; color: #8a90a8; border-radius: 0; padding: 8px 0; font-size: 24px; cursor: pointer }
-    #nav button small { display: block; font-size: 11px }
-    #nav .on { color: #ffd35c; background: #2a2f45 }
-    #nav [data-p="1"] { font-size: 30px }
-    .rc { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #2a2f45; border: 2px solid #ffd35c55; border-radius: 12px; padding: 8px 12px; margin: 6px 0; text-align: left }
-    .rc .b { width: auto; margin: 0; background: #2fb36a; padding: 8px 14px }
-    .rc small { opacity: .7 }
-    .soon { opacity: .55 }
-    .soon em { font-size: 12px; color: #ffd35c }
-    #rooms { margin: 10px 0 }
-    #ban { position: fixed; top: 8px; left: 0; right: 0; margin: auto; width: min(92vw, 400px); z-index: 8; box-shadow: 0 4px 20px #000a; animation: pop .3s }
-    #nmw { position: fixed; inset: 0; background: #000c; display: flex; align-items: center; justify-content: center; z-index: 9 }
-    #nmi { text-transform: none; letter-spacing: 0; font-size: 18px }
-    #ciw { position: fixed; inset: 0; background: #000c; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 20px; z-index: 11 }
-    #cic { background: #2a2f45; border: 2px solid #ffd35c; border-radius: 14px; padding: 18px; max-width: 320px; width: 100%; text-align: center }
-    #cic h3 { font-size: 22px; margin-bottom: 4px }
-    #cic .lv { color: #ffd35c; font-size: 13px; margin-bottom: 10px }
-    #cic .row { display: flex; justify-content: space-between; padding: 5px 2px; border-bottom: 1px solid #ffffff14; font-size: 14px }
-    #cic .row:last-child { border: 0 }
-    #cic .row b { color: #ffd35c }
-    #pz { position: fixed; inset: 0; background: #000b; display: flex; align-items: center; justify-content: center; z-index: 10; color: #fff; font-size: 24px; font-weight: 800; pointer-events: none }
+    [hidden] {
+      display: none !important
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      touch-action: manipulation;
+      -webkit-user-select: none;
+      user-select: none
+    }
+
+    body {
+      background: #14161f;
+      color: #fff;
+      font-family: system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center
+    }
+
+    #lobby {
+      text-align: center;
+      padding: 24px;
+      max-width: 340px
+    }
+
+    h1 {
+      font-size: 34px;
+      margin-bottom: 6px
+    }
+
+    p.s {
+      opacity: .7;
+      margin-bottom: 22px;
+      font-size: 14px
+    }
+
+    button,
+    input {
+      font: inherit;
+      border: 0;
+      border-radius: 10px;
+      padding: 12px 16px
+    }
+
+    .b {
+      background: #4c7dff;
+      color: #fff;
+      font-weight: 700;
+      width: 100%;
+      cursor: pointer;
+      margin: 6px 0
+    }
+
+    .b:hover {
+      background: #6690ff
+    }
+
+    input {
+      width: 100%;
+      text-align: center;
+      text-transform: uppercase;
+      background: #242838;
+      color: #fff;
+      letter-spacing: 4px;
+      font-size: 20px;
+      margin-top: 14px
+    }
+
+    #st {
+      white-space: pre-line;
+      margin-top: 16px;
+      min-height: 40px;
+      font-size: 15px;
+      color: #ffd35c
+    }
+
+    #game {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      max-width: 420px;
+      padding: 6px
+    }
+
+    canvas {
+      width: 100%;
+      max-height: 68vh;
+      aspect-ratio: 360/600;
+      background: #3d8b3d;
+      border-radius: 10px;
+      touch-action: none
+    }
+
+    #tm {
+      font-weight: 700;
+      font-size: 15px
+    }
+
+    #eb {
+      position: relative;
+      width: 100%;
+      height: 22px;
+      background: #2a2f45;
+      border-radius: 11px;
+      overflow: hidden
+    }
+
+    #ef {
+      position: absolute;
+      inset: 0 auto 0 0;
+      background: linear-gradient(90deg, #c13bff, #ff5de8);
+      width: 50%;
+      transition: width .1s
+    }
+
+    #et {
+      position: absolute;
+      inset: 0;
+      text-align: center;
+      line-height: 22px;
+      font-size: 14px
+    }
+
+    #hand {
+      display: grid;
+      grid-template-columns: .7fr repeat(4, 1fr);
+      gap: 5px;
+      width: 100%;
+      align-items: end
+    }
+
+    .nx {
+      font-size: 16px;
+      opacity: .7;
+      cursor: default;
+      padding: 6px 0 4px
+    }
+
+    .nx small {
+      font-size: 8px;
+      margin: 0 0 2px
+    }
+
+    .cd {
+      background: #2a2f45;
+      border: 2px solid transparent;
+      border-radius: 10px;
+      padding: 6px 0 4px;
+      color: #fff;
+      cursor: pointer;
+      position: relative;
+      font-size: 22px
+    }
+
+    .cd small {
+      display: block;
+      font-size: 9px;
+      opacity: .8;
+      margin-top: 2px
+    }
+
+    .cd i {
+      position: absolute;
+      top: -6px;
+      left: -4px;
+      background: #c13bff;
+      border-radius: 50%;
+      width: 19px;
+      height: 19px;
+      font-size: 11px;
+      line-height: 19px;
+      font-style: normal;
+      font-weight: 700
+    }
+
+    .cd.sel {
+      border-color: #ffd35c;
+      transform: translateY(-4px)
+    }
+
+    .cd.no {
+      opacity: .4
+    }
+
+    #end,
+    #cb {
+      position: fixed;
+      inset: 0;
+      background: #000b;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      font-size: 34px;
+      font-weight: 800
+    }
+
+    #end button {
+      font-size: 18px
+    }
+
+    #lobby {
+      max-width: 390px
+    }
+
+    #col {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+      margin: 10px 0
+    }
+
+    .k {
+      background: #2a2f45;
+      border: 2px solid transparent;
+      border-radius: 10px;
+      padding: 5px 2px;
+      font-size: 22px;
+      position: relative;
+      cursor: pointer;
+      transition: border-color .15s, box-shadow .15s, background .15s
+    }
+
+    .k.dk {
+      border-color: #ffd35c;
+      box-shadow: 0 0 8px #ffd35c66
+    }
+
+    .k small {
+      display: block;
+      font-size: 9px;
+      opacity: .8
+    }
+
+    .k b {
+      font-size: 11px;
+      color: #ffd35c
+    }
+
+    .k u {
+      display: block;
+      height: 4px;
+      background: #0006;
+      margin: 3px 6px;
+      border-radius: 2px;
+      overflow: hidden
+    }
+
+    .k em {
+      display: block;
+      height: 100%;
+      background: #2fb36a
+    }
+
+    .k button {
+      position: absolute;
+      top: -7px;
+      right: -5px;
+      background: #2fb36a;
+      color: #fff;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border-radius: 50%;
+      font-size: 12px
+    }
+
+    @keyframes pop {
+      from {
+        transform: scale(.2) rotate(-20deg);
+        opacity: 0
+      }
+    }
+
+    #cbt {
+      text-align: center;
+      line-height: 1.6
+    }
+
+    #cbt span {
+      display: inline-block;
+      animation: pop .5s backwards;
+      margin: 0 6px
+    }
+
+    .cd {
+      transition: transform .1s, box-shadow .1s
+    }
+
+    .cd.sel {
+      box-shadow: 0 0 14px #ffd35c
+    }
+
+    #ef {
+      box-shadow: 0 0 10px #ff5de8
+    }
+
+    #lobby {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      max-width: 420px;
+      min-height: 100vh;
+      padding: 0;
+      text-align: center
+    }
+
+    #top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: #1d2133
+    }
+
+    #pn {
+      background: #2a2f45;
+      color: #fff;
+      font-weight: 700;
+      padding: 6px 12px;
+      cursor: pointer
+    }
+
+    #tr {
+      font-size: 18px
+    }
+
+    .pg {
+      flex: 1;
+      padding: 14px;
+      overflow: auto
+    }
+
+    .pg h2 {
+      margin-bottom: 6px
+    }
+
+    #nav {
+      display: grid;
+      grid-template-columns: 1fr 1.3fr 1fr;
+      position: sticky;
+      bottom: 0;
+      background: #1d2133
+    }
+
+    #nav button {
+      background: 0;
+      color: #8a90a8;
+      border-radius: 0;
+      padding: 8px 0;
+      font-size: 24px;
+      cursor: pointer
+    }
+
+    #nav button small {
+      display: block;
+      font-size: 11px
+    }
+
+    #nav .on {
+      color: #ffd35c;
+      background: #2a2f45
+    }
+
+    #nav [data-p="1"] {
+      font-size: 30px
+    }
+
+    .rc {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #2a2f45;
+      border: 2px solid #ffd35c55;
+      border-radius: 12px;
+      padding: 8px 12px;
+      margin: 6px 0;
+      text-align: left
+    }
+
+    .rc .b {
+      width: auto;
+      margin: 0;
+      background: #2fb36a;
+      padding: 8px 14px
+    }
+
+    .rc small {
+      opacity: .7
+    }
+
+    .soon {
+      opacity: .55
+    }
+
+    .soon em {
+      font-size: 12px;
+      color: #ffd35c
+    }
+
+    #rooms {
+      margin: 10px 0
+    }
+
+    #ban {
+      position: fixed;
+      top: 8px;
+      left: 0;
+      right: 0;
+      margin: auto;
+      width: min(92vw, 400px);
+      z-index: 8;
+      box-shadow: 0 4px 20px #000a;
+      animation: pop .3s
+    }
+
+    #nmw {
+      position: fixed;
+      inset: 0;
+      background: #000c;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 9
+    }
+
+    #nmi {
+      text-transform: none;
+      letter-spacing: 0;
+      font-size: 18px
+    }
+
+    #ciw {
+      position: fixed;
+      inset: 0;
+      background: #000c;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 20px;
+      z-index: 11
+    }
+
+    #cic {
+      background: #2a2f45;
+      border: 2px solid #ffd35c;
+      border-radius: 14px;
+      padding: 18px;
+      max-width: 320px;
+      width: 100%;
+      text-align: center
+    }
+
+    #cic h3 {
+      font-size: 22px;
+      margin-bottom: 4px
+    }
+
+    #cic .lv {
+      color: #ffd35c;
+      font-size: 13px;
+      margin-bottom: 10px
+    }
+
+    #cic .row {
+      display: flex;
+      justify-content: space-between;
+      padding: 5px 2px;
+      border-bottom: 1px solid #ffffff14;
+      font-size: 14px
+    }
+
+    #cic .row:last-child {
+      border: 0
+    }
+
+    #cic .row b {
+      color: #ffd35c
+    }
+
+    #pz {
+      position: fixed;
+      inset: 0;
+      background: #000b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      color: #fff;
+      font-size: 24px;
+      font-weight: 800;
+      pointer-events: none
+    }
   </style>
 </head>
 
@@ -85,7 +517,9 @@
         style="width:auto;background:#c13bff;padding:8px 14px;margin:0"></button></div>
     <section class="pg" id="pg0" hidden>
       <h2>🃏 Seu Deck</h2>
-      <p class="s" style="margin-bottom:4px;font-size:12px">Clique numa carta para <b>adicionar/remover</b> do deck (toggle). Clique com botão direito para ver info. ⬆ = subir nível. ✈️ aéreo · 🏗️ construção · 🎯 acerta aéreos.</p>
+      <p class="s" style="margin-bottom:4px;font-size:12px">Clique numa carta para <b>adicionar/remover</b> do deck
+        (toggle). Clique com botão direito para ver info. ⬆ = subir nível. ✈️ aéreo · 🏗️ construção · 🎯 acerta aéreos.
+      </p>
       <div id="dki" class="s" style="margin:0;color:#ffd35c;font-weight:700"></div>
       <div id="col"></div>
     </section>
@@ -114,7 +548,9 @@
         seu nome?</b><input id="nmi" maxlength="12" placeholder="Seu nome"><button class="b" id="nmok">Começar</button>
     </div>
   </div>
-  <div id="ciw" hidden><div id="cic"></div><button class="b" onclick="$('ciw').hidden=1" style="width:auto">Fechar</button></div>
+  <div id="ciw" hidden>
+    <div id="cic"></div><button class="b" onclick="$('ciw').hidden=1" style="width:auto">Fechar</button>
+  </div>
   <div id="pz" hidden>⏸️ Pausado</div>
   <div id="game" hidden>
     <div id="tm">3:00</div>
