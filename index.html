@@ -12,7 +12,7 @@ button,input{font:inherit;border:0;border-radius:10px;padding:12px 16px}
 .b{background:#4c7dff;color:#fff;font-weight:700;width:100%;cursor:pointer;margin:6px 0}
 .b:hover{background:#6690ff}
 input{width:100%;text-align:center;text-transform:uppercase;background:#242838;color:#fff;letter-spacing:4px;font-size:20px;margin-top:14px}
-#st{margin-top:16px;min-height:40px;font-size:15px;color:#ffd35c}
+#st{white-space:pre-line;margin-top:16px;min-height:40px;font-size:15px;color:#ffd35c}
 #game{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;max-width:420px;padding:6px}
 canvas{width:100%;max-height:68vh;aspect-ratio:360/600;background:#3d8b3d;border-radius:10px;touch-action:none}
 #tm{font-weight:700;font-size:15px}
@@ -60,19 +60,44 @@ const MAXH=[1400,1400,2400,1400,1400,2400];
 let peer,conn,me=0,G,V,sel=-1,running=false,T0=0;
 
 /* ---------- Rede ---------- */
-const err=e=>$('st').textContent=e.type==='peer-unavailable'?'Sala não encontrada.':'Erro de conexão: '+e.type;
-$('create').onclick=()=>{
- const c=Math.random().toString(36).slice(2,6).toUpperCase();
- peer=new Peer('crarena-'+c);
- peer.on('open',()=>$('st').textContent='Código da sala: '+c+'\nAguardando o outro jogador...');
- peer.on('connection',cn=>{conn=cn;cn.on('open',()=>start(0));cn.on('data',onData);cn.on('close',left)});
- peer.on('error',err);
+const ICE={iceServers:[
+ {urls:'stun:stun.l.google.com:19302'},
+ {urls:'stun:global.stun.twilio.com:3478'},
+ {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}
+]};
+const mk=id=>new Peer(id,{config:ICE});
+let hosting=false,joinTimer=0;
+const say=t=>$('st').textContent=t;
+const err=e=>{
+ clearTimeout(joinTimer);
+ if(e.type==='peer-unavailable')say('Sala não encontrada. Confira o código.');
+ else if(['network','server-error','socket-error','socket-closed'].includes(e.type))say('Não consegui falar com o servidor de conexão (0.peerjs.com).\nPode estar bloqueado pela rede, antivírus, adblock ou DNS privado. Tente outra rede (ex.: 4G) ou desative o bloqueador.');
+ else say('Erro de conexão: '+e.type);
 };
+function create(){
+ const c=Math.random().toString(36).slice(2,6).toUpperCase();
+ hosting=true;
+ peer=mk('crarena-'+c);
+ peer.on('open',()=>say('Código da sala: '+c+'\nAguardando o outro jogador...'));
+ peer.on('connection',cn=>{
+  if(conn&&conn.open){cn.on('open',()=>cn.close());return} // só 1 oponente
+  conn=cn;cn.on('open',()=>start(0));cn.on('data',onData);cn.on('close',left);cn.on('error',err);
+ });
+ peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();create();return}err(e)});
+}
+$('create').onclick=()=>{if(hosting||running)return;create()};
 $('join').onclick=()=>{
- const c=$('code').value.trim().toUpperCase();if(c.length<4)return;
- $('st').textContent='Conectando...';
- peer=new Peer();
- peer.on('open',()=>{conn=peer.connect('crarena-'+c,{reliable:true});conn.on('open',()=>start(1));conn.on('data',onData);conn.on('close',left)});
+ const c=$('code').value.trim().toUpperCase();if(c.length<4||running)return;
+ if(hosting){say('Você já criou uma sala nesta aba. Para entrar, use outra aba ou outro aparelho.');return}
+ if(peer)try{peer.destroy()}catch(e){}
+ say('Conectando...');
+ // ID próprio evita a requisição GET /peerjs/id que estava sendo bloqueada
+ peer=mk('crarena-j'+Math.random().toString(36).slice(2,8));
+ peer.on('open',()=>{
+  conn=peer.connect('crarena-'+c,{reliable:true});
+  conn.on('open',()=>{clearTimeout(joinTimer);start(1)});conn.on('data',onData);conn.on('close',left);conn.on('error',err);
+  joinTimer=setTimeout(()=>{if(!running){say('Não foi possível conectar com o outro jogador (rede/firewall).\nTente de novo ou use outra rede.');try{peer.destroy()}catch(e){}}},20000);
+ });
  peer.on('error',err);
 };
 function left(){if(running)finish(-2)}
@@ -147,7 +172,8 @@ function step(){
 
 /* ---------- Início / UI ---------- */
 function start(side){
- me=side;running=true;mkBG();$('lobby').hidden=true;$('game').hidden=false;
+ if(running)return;
+ me=side;running=true;$('hand').innerHTML='';mkBG();$('lobby').hidden=true;$('game').hidden=false;
  const h=$('hand');
  CARDS.forEach((c,i)=>{const b=document.createElement('button');b.className='cd';b.innerHTML=c.e+'<i>'+c.c+'</i><small>'+c.n+'</small>';
   b.onclick=()=>{sel=sel===i?-1:i};h.appendChild(b)});
