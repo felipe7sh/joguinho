@@ -35,6 +35,7 @@ canvas{width:100%;max-height:68vh;aspect-ratio:360/600;background:#3d8b3d;border
  <input id="code" maxlength="4" placeholder="CÓDIGO">
  <button class="b" id="join" style="background:#2fb36a">Entrar na sala</button>
  <div id="st"></div>
+ <button class="b" id="diag" style="background:#444;font-size:13px;padding:8px;margin-top:10px">Testar minha rede</button>
 </div>
 <div id="game" hidden>
  <div id="tm">3:00</div>
@@ -63,7 +64,8 @@ let peer,conn,me=0,G,V,sel=-1,running=false,T0=0;
 const ICE={iceServers:[
  {urls:'stun:stun.l.google.com:19302'},
  {urls:'stun:global.stun.twilio.com:3478'},
- {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}
+ {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turns:openrelay.metered.ca:443?transport=tcp','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}
+ // COLOQUE AQUI seu TURN próprio se tiver: {urls:'turn:...',username:'...',credential:'...'}
 ]};
 const mk=id=>new Peer(id,{config:ICE});
 let hosting=false,joinTimer=0;
@@ -81,7 +83,7 @@ function create(){
  peer.on('open',()=>say('Código da sala: '+c+'\nAguardando o outro jogador...'));
  peer.on('connection',cn=>{
   if(conn&&conn.open){cn.on('open',()=>cn.close());return} // só 1 oponente
-  conn=cn;cn.on('open',()=>start(0));cn.on('data',onData);cn.on('close',left);cn.on('error',err);
+  conn=cn;hook(cn);cn.on('open',()=>start(0));cn.on('data',onData);cn.on('close',left);cn.on('error',err);
  });
  peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();create();return}err(e)});
 }
@@ -94,11 +96,29 @@ $('join').onclick=()=>{
  // ID próprio evita a requisição GET /peerjs/id que estava sendo bloqueada
  peer=mk('crarena-j'+Math.random().toString(36).slice(2,8));
  peer.on('open',()=>{
-  conn=peer.connect('crarena-'+c,{reliable:true});
+  conn=peer.connect('crarena-'+c,{reliable:true});hook(conn);
   conn.on('open',()=>{clearTimeout(joinTimer);start(1)});conn.on('data',onData);conn.on('close',left);conn.on('error',err);
-  joinTimer=setTimeout(()=>{if(!running){say('Não foi possível conectar com o outro jogador (rede/firewall).\nTente de novo ou use outra rede.');try{peer.destroy()}catch(e){}}},20000);
+  joinTimer=setTimeout(()=>{if(!running){say('Não foi possível conectar com o outro jogador (rede/firewall).\nTente de novo ou use outra rede.');try{peer.destroy()}catch(e){}}},25000);
  });
  peer.on('error',err);
+};
+
+function hook(c){
+ const pc=c.peerConnection;if(!pc)return;const t=[];
+ const show=()=>{if(!running)say('Conectando...\nICE: '+pc.iceConnectionState+' | candidatos: '+(t.join(', ')||'nenhum'))};
+ pc.addEventListener('icecandidate',e=>{if(e.candidate){const m=/ typ (\w+)/.exec(e.candidate.candidate);if(m&&!t.includes(m[1]))t.push(m[1]);show()}});
+ pc.addEventListener('iceconnectionstatechange',show);
+}
+$('diag').onclick=async()=>{
+ say('Testando rede... (6 segundos)');
+ try{
+  const pc=new RTCPeerConnection(ICE),t={};pc.createDataChannel('x');
+  pc.onicecandidate=e=>{if(e.candidate){const m=/ typ (\w+)/.exec(e.candidate.candidate);if(m)t[m[1]]=(t[m[1]]||0)+1}};
+  await pc.setLocalDescription(await pc.createOffer());
+  setTimeout(()=>{pc.close();
+   const r='host:'+(t.host||0)+'  srflx:'+(t.srflx||0)+'  relay:'+(t.relay||0);
+   say(r+'\n'+(t.relay?'TURN OK.':'TURN NÃO respondeu (sem relay).')+(t.srflx?'':' STUN bloqueado.'))},6000);
+ }catch(e){say('WebRTC indisponível neste navegador: '+e.message)}
 };
 function left(){if(running)finish(-2)}
 function onData(m){
