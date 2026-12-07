@@ -61,12 +61,29 @@ const MAXH=[1400,1400,2400,1400,1400,2400];
 let peer,conn,me=0,G,V,sel=-1,running=false,T0=0;
 
 /* ---------- Rede ---------- */
+// >>> COLE AQUI a URL do seu TURN (Metered). Exemplo:
+// 'https://SEUAPP.metered.live/api/v1/turn/credentials?apiKey=SUA_CHAVE'
+const TURN_URL='';
+// OU cole aqui o array copiado pelo botão "ICE" do painel (troque o [] inteiro):
+const TURN_STATIC=[
+ {urls:"stun:stun.relay.metered.ca:80"},
+ {urls:"turn:global.relay.metered.ca:80",username:"02e7be0be9f9d80521c72a1a",credential:"kz6Xpi6SVAbjMcW2"},
+ {urls:"turn:global.relay.metered.ca:80?transport=tcp",username:"02e7be0be9f9d80521c72a1a",credential:"kz6Xpi6SVAbjMcW2"},
+ {urls:"turn:global.relay.metered.ca:443",username:"02e7be0be9f9d80521c72a1a",credential:"kz6Xpi6SVAbjMcW2"},
+ {urls:"turns:global.relay.metered.ca:443?transport=tcp",username:"02e7be0be9f9d80521c72a1a",credential:"kz6Xpi6SVAbjMcW2"}
+];
 const ICE={iceServers:[
  {urls:'stun:stun.l.google.com:19302'},
- {urls:'stun:global.stun.twilio.com:3478'},
- {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turns:openrelay.metered.ca:443?transport=tcp','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}
- // COLOQUE AQUI seu TURN próprio se tiver: {urls:'turn:...',username:'...',credential:'...'}
+ {urls:'stun:global.stun.twilio.com:3478'}
 ]};
+ICE.iceServers=ICE.iceServers.concat(TURN_STATIC);
+const iceReady=(async()=>{
+ if(!TURN_URL)return;
+ try{
+  const r=await fetch(TURN_URL);if(!r.ok)throw 0;
+  const l=await r.json();if(Array.isArray(l)&&l.length)ICE.iceServers=ICE.iceServers.concat(l);
+ }catch(e){console.warn('Falha ao buscar TURN')}
+})();
 const mk=id=>new Peer(id,{config:ICE});
 let hosting=false,joinTimer=0;
 const say=t=>$('st').textContent=t;
@@ -76,7 +93,8 @@ const err=e=>{
  else if(['network','server-error','socket-error','socket-closed'].includes(e.type))say('Não consegui falar com o servidor de conexão (0.peerjs.com).\nPode estar bloqueado pela rede, antivírus, adblock ou DNS privado. Tente outra rede (ex.: 4G) ou desative o bloqueador.');
  else say('Erro de conexão: '+e.type);
 };
-function create(){
+async function create(){
+ await iceReady;
  const c=Math.random().toString(36).slice(2,6).toUpperCase();
  hosting=true;
  peer=mk('crarena-'+c);
@@ -88,11 +106,12 @@ function create(){
  peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();create();return}err(e)});
 }
 $('create').onclick=()=>{if(hosting||running)return;create()};
-$('join').onclick=()=>{
+$('join').onclick=async()=>{
  const c=$('code').value.trim().toUpperCase();if(c.length<4||running)return;
  if(hosting){say('Você já criou uma sala nesta aba. Para entrar, use outra aba ou outro aparelho.');return}
  if(peer)try{peer.destroy()}catch(e){}
  say('Conectando...');
+ await iceReady;
  // ID próprio evita a requisição GET /peerjs/id que estava sendo bloqueada
  peer=mk('crarena-j'+Math.random().toString(36).slice(2,8));
  peer.on('open',()=>{
@@ -111,6 +130,7 @@ function hook(c){
 }
 $('diag').onclick=async()=>{
  say('Testando rede... (6 segundos)');
+ await iceReady;
  try{
   const pc=new RTCPeerConnection(ICE),t={};pc.createDataChannel('x');
   pc.onicecandidate=e=>{if(e.candidate){const m=/ typ (\w+)/.exec(e.candidate.candidate);if(m)t[m[1]]=(t[m[1]]||0)+1}};
