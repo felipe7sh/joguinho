@@ -598,6 +598,8 @@
     const TW = [[80, 470, 0], [280, 470, 0], [180, 548, 1], [80, 130, 0], [280, 130, 0], [180, 52, 1]];
     const MAXH = [1400, 1400, 2400, 1400, 1400, 2400];
     let peer, conn, me = 0, G, V, sel = -1, running = false, T0 = 0, paused = false;
+    // Pause bidirecional (#4)
+    let localPaused = false, remotePaused = false;
 
     /* ---------- Rede ---------- */
     const TURN_URL = '';
@@ -608,12 +610,7 @@
       { urls: "turn:global.relay.metered.ca:443", username: "02e7be0be9f9d80521c72a1a", credential: "kz6Xpi6SVAbjMcW2" },
       { urls: "turns:global.relay.metered.ca:443?transport=tcp", username: "02e7be0be9f9d80521c72a1a", credential: "kz6Xpi6SVAbjMcW2" }
     ];
-    const ICE = {
-      iceServers: [
-        { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:global.stun.twilio.com:3478' }
-      ]
-    };
+    const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] };
     ICE.iceServers = ICE.iceServers.concat(TURN_STATIC);
     const iceReady = (async () => {
       if (!TURN_URL) return;
@@ -677,6 +674,7 @@
     }
     function left() { if (running) finish(-2) }
     function onData(m) {
+      if (m.t === 'p') { if (!running) return; remotePaused = !!m.p; refreshPause(); return; }
       if (m.t === 'l') { if (G) G.lv[1] = m.l; else window.pl = m.l; return }
       if (m.t === 'd' && me === 0) deploy(1, m.c, m.x, m.y);
       else if (m.t === 's' && me === 1) {
@@ -718,10 +716,9 @@
         if (c.bd) u.hp -= c.hp * (u.m || 1) / c.life * dt;
         const ok = o => o.s === E && o.hp > 0 && (!CARDS[o.i].f || c.a) && (!c.b || CARDS[o.i].bd);
         let tg = null, td = 1e9;
-        for (const o of U) if (ok(o)) { const d = Math.hypot(o.x - u.x, o.y - u.y); if (d < td && d < AG) { td = d; tg = { x: o.x, y: o.y, o } } }
+        for (const o of U) if (ok(o)) { const d = Math.hypot(o.x - u.x, o.y - u.y); if (d < td && d < AG) { td = d; tg = { x: o.x, y: o.y, o: o } } }
         const cur = u.tg >= 0 ? U.find(o => o.id === u.tg) : null;
         if (cur && ok(cur)) { const d = Math.hypot(cur.x - u.x, cur.y - u.y); if (d < AG + 15 && d <= td + 8) { td = d; tg = { x: cur.x, y: cur.y, o: cur } } }
-        // Pathing pós-torre destruída
         if (!tg && !c.bd) {
           td = 1e9;
           const unitLeft = u.x < 180;
@@ -733,7 +730,7 @@
             if (i === ri && skipLeftSide) continue;
             if (i === li && skipRightSide) continue;
             const d = Math.hypot(TW[i][0] - u.x, TW[i][1] - u.y) - 20;
-            if (d < td) { td = d; tg = { x: TW[i][0], y: TW[i][1], i } }
+            if (d < td) { td = d; tg = { x: TW[i][0], y: TW[i][1], i: i } }
           }
         }
         if (!tg) { u.tg = -1; continue }
@@ -783,7 +780,6 @@
     /* ---------- Início / UI ---------- */
     function start(side) {
       if (running) return;
-      // Preenchimento defensivo (não deve ocorrer pois o lobby exige 8)
       if (SV.dk.length < 8) {
         for (let i = 0; i < CARDS.length && SV.dk.length < 8; i++) {
           if (!SV.dk.includes(i)) SV.dk.push(i);
@@ -799,12 +795,17 @@
         setInterval(step, 50);
       } else conn.send({ t: 'l', l: SV.lv });
       T0 = performance.now();
-      paused = document.hidden;
+      // Pause bidirecional: começa pausado se a aba já está escondida
+      localPaused = document.hidden;
+      remotePaused = false;
+      paused = localPaused;
+      $('pz').hidden = !paused;
+      if (localPaused && conn && conn.open) try { conn.send({ t: 'p', p: 1 }) } catch (e) { }
       V.lt = performance.now();
       if (!paused) requestAnimationFrame(loop);
     }
     function finish(w) {
-      running = false; paused = false; $('end').hidden = false;
+      running = false; paused = false; localPaused = false; remotePaused = false; $('pz').hidden = true; $('end').hidden = false;
       let rw = ''; if (w === -2 || w === me) { SV.tr += 30; SV.ch++; rw = '+30 🏆  +1 🎁' } else if (w === 2) rw = 'Sem troféus'; else { SV.tr = Math.max(0, SV.tr - 15); if (Math.random() < .4) { SV.ch++; rw = '-15 🏆  +1 🎁' } else rw = '-15 🏆' }
       save(); $('endr').textContent = rw;
       $('endt').textContent = w === -2 ? 'Oponente saiu 🚪' : w === 2 ? 'Empate 🤝' : w === me ? 'Você venceu! 🏆' : 'Você perdeu 💀';
@@ -819,13 +820,26 @@
       if (ok) { sel = -1; cyc(ci) }
     };
 
-    /* ---------- Pause ---------- */
-    function doPause() { if (!running) return; paused = true; $('pz').hidden = false; }
+    /* ---------- Pause bidirecional (#4) ---------- */
+    function refreshPause() {
+      if (!running) return;
+      const p = localPaused || remotePaused;
+      if (p === paused) return;
+      paused = p;
+      $('pz').hidden = !p;
+      if (!p) { V.lt = performance.now(); requestAnimationFrame(loop); }
+    }
+    function doPause() {
+      if (!running || localPaused) return;
+      localPaused = true;
+      if (conn && conn.open) try { conn.send({ t: 'p', p: 1 }) } catch (e) { }
+      refreshPause();
+    }
     function doResume() {
-      if (!running || !paused) return;
-      paused = false; $('pz').hidden = true;
-      V.lt = performance.now();
-      requestAnimationFrame(loop);
+      if (!running || !localPaused) return;
+      localPaused = false;
+      if (conn && conn.open) try { conn.send({ t: 'p', p: 0 }) } catch (e) { }
+      refreshPause();
     }
     document.addEventListener('visibilitychange', () => document.hidden ? doPause() : doResume());
     window.addEventListener('blur', doPause);
@@ -899,6 +913,8 @@
       if (!running || paused) return; requestAnimationFrame(loop);
       const now = performance.now(), dt = Math.min(.05, (now - (V.lt || now)) / 1000), tt = V.tt = now / 1000; V.lt = now;
       ctx.save(); if (V.sh > .5) { ctx.translate((Math.random() - .5) * V.sh, (Math.random() - .5) * V.sh); V.sh *= .88 }
+      // (#1) Para o jogador que entrou (me=1), o BG inteiro é rotacionado 180°
+      // → árvores aparecem de ponta cabeça; água/ponte são simétricas e não mudam.
       ctx.save(); if (me) { ctx.translate(W, H); ctx.rotate(Math.PI) } ctx.drawImage(BG, 0, 0); ctx.restore();
       const g = ctx.createLinearGradient(0, 283, 0, 317); g.addColorStop(0, '#59b2f0'); g.addColorStop(1, '#2d7bc4'); ctx.fillStyle = g; ctx.fillRect(0, 283, W, 34);
       ctx.strokeStyle = '#ffffff77'; ctx.lineWidth = 2; const o = (tt * 18) % 40;
@@ -962,17 +978,19 @@
       ctx.globalAlpha = 1;
       if (sel >= 0 && V.cur) { const c = CARDS[sel], [x, y] = V.cur; ctx.fillStyle = '#ffffff40'; ctx.beginPath(); ctx.arc(x, y, c.rad || 16, 0, 7); ctx.fill(); ctx.font = '22px serif'; ctx.fillStyle = '#fff'; ctx.fillText(c.e, x, y) }
       const vg = ctx.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, H * .75); vg.addColorStop(0, '#0000'); vg.addColorStop(1, '#0007'); ctx.fillStyle = vg; ctx.fillRect(-20, -20, W + 40, H + 40);
+      // (#2) Sudden death — vermelho mais intenso
       if (V.tm <= 60 && V.tm > 0) {
-        const pulse = 0.09 + 0.045 * Math.sin(tt * 4);
+        const pulse = 0.18 + 0.07 * Math.sin(tt * 4);
         ctx.fillStyle = `rgba(220,20,20,${pulse})`;
         ctx.fillRect(0, 0, W, H);
       }
+      // (#3) Timer de 10s menor (54px)
       if (V.tm <= 10 && V.tm > 0) {
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        const sc = 1 + 0.08 * Math.sin(tt * 8);
+        const sc = 1 + 0.06 * Math.sin(tt * 8);
         ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(sc, sc);
-        ctx.font = 'bold 84px system-ui, sans-serif';
-        ctx.strokeStyle = '#000'; ctx.lineWidth = 8;
+        ctx.font = 'bold 54px system-ui, sans-serif';
+        ctx.strokeStyle = '#000'; ctx.lineWidth = 7;
         ctx.strokeText(V.tm, 0, 0);
         ctx.fillStyle = V.tm <= 3 ? '#ff3030' : '#ffe066';
         ctx.fillText(V.tm, 0, 0);
@@ -1005,24 +1023,21 @@
         g.appendChild(d)
       });
     }
-    /* FIX #1: toggle add/remove do deck */
     function handleCardClick(i) {
       clearTimeout(_dkMsgT);
       const idx = SV.dk.indexOf(i);
-      if (idx >= 0) {
-        SV.dk.splice(idx, 1);          // remove do deck
-      } else {
-        if (SV.dk.length >= 8) {       // deck cheio
+      if (idx >= 0) { SV.dk.splice(idx, 1); }
+      else {
+        if (SV.dk.length >= 8) {
           $('dki').textContent = '⚠️ Deck cheio (máx. 8). Remova uma carta primeiro.';
           $('dki').style.color = '#ff6b6b';
           _dkMsgT = setTimeout(lob, 2000);
           return;
         }
-        SV.dk.push(i);                  // adiciona ao deck
+        SV.dk.push(i);
       }
       save(); lob();
     }
-    /* FIX #5: info da carta */
     function showCardInfo(i) {
       const c = CARDS[i], lv = SV.lv[i], M = LM(lv);
       let html = `<h3>${c.e} ${c.n}</h3><div class="lv">Nível ${lv} · ${SV.dk.includes(i) ? 'No deck' : 'Fora do deck'}</div>`;
